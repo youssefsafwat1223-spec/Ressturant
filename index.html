@@ -1,131 +1,64 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>طلب جديد — شاشة المطبخ</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة الطلبات</title>
   <style>
-    :root{--bg:#0f1724;--card:#0b1320;--accent:#ffcc00;--text:#ffffff}
-    body{margin:0;font-family:Tahoma, Arial, "Noto Sans", sans-serif;background:var(--bg);color:var(--text);display:flex;align-items:center;justify-content:center;height:100vh}
-    .wrap{width:100%;max-width:900px;padding:20px}
-    .card{background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));border-radius:12px;padding:22px;box-shadow:0 8px 30px rgba(0,0,0,0.6)}
-    h1{margin:0 0 8px;font-size:36px;color:var(--accent)}
-    .meta{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-    .meta .pill{background:rgba(255,255,255,0.03);padding:8px 12px;border-radius:8px;font-weight:600}
-    .items{display:grid;grid-template-columns:1fr;gap:8px;margin-top:8px}
-    .row{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:8px;background:rgba(255,255,255,0.02)}
-    .big{font-size:28px;font-weight:700}
-    .small{font-size:14px;color:rgba(255,255,255,0.7)}
-    .actions{display:flex;gap:10px;margin-top:12px}
-    button{background:var(--accent);border:none;padding:10px 14px;border-radius:8px;font-weight:700;cursor:pointer}
-    .sound-toggle{background:transparent;border:2px solid var(--accent);color:var(--accent)}
-    @media (max-width:600px){h1{font-size:26px}.big{font-size:22px}}
+    body { font-family: Arial, sans-serif; background: #f5f5f5; margin: 0; padding: 20px; }
+    h1 { text-align: center; }
+    .orders { display: grid; grid-template-columns: repeat(auto-fill,minmax(300px,1fr)); gap: 15px; }
+    .order-card { background: white; border-radius: 10px; padding: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+    .order-card h3 { margin-top: 0; color: #d35400; }
+    .order-card p { margin: 5px 0; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="card" id="card">
-      <h1>طلب جديد</h1>
-      <div class="meta" id="meta"></div>
-
-      <div id="details">
-        <div class="row"><div class="small">اسم العميل</div><div class="big" id="customerName">—</div></div>
-        <div class="row"><div class="small">العنوان</div><div id="address">—</div></div>
-        <div class="row"><div class="small">التليفون</div><div id="phone">—</div></div>
-        <div class="row"><div class="small">طريقة الدفع</div><div id="paymentMethod">—</div></div>
-        <div class="row"><div class="small">المنتج/ملاحظات</div><div id="notes">—</div></div>
-        <div class="row"><div class="small">إجمالي</div><div class="big" id="total">—</div></div>
-      </div>
-
-      <div class="actions">
-        <button id="markDone">تم الاستلام / بدأ التحضير</button>
-        <button id="clear" class="sound-toggle">مسح الشاشة</button>
-      </div>
-    </div>
-  </div>
-
-  <audio id="buzz" preload="auto">
-    <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=" type="audio/wav">
+  <h1>🍳 لوحة الطلبات</h1>
+  <div id="orders" class="orders"></div>
+  <audio id="newOrderSound">
+    <source src="https://actions.google.com/sounds/v1/alarms/beep_short.ogg" type="audio/ogg">
   </audio>
 
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js"></script>
   <script>
-    // قراءة query params
-    function getParams() {
-      const p = {};
-      const params = new URLSearchParams(window.location.search);
-      for (const [k, v] of params) p[k] = decodeURIComponent(v);
-      return p;
-    }
+    const firebaseConfig = {
+      apiKey: "AIzaSyD0SDhT_Z5DZcO3ckpUAlYHffnccPMYcp8",
+      authDomain: "restaurant-orders-3a814.firebaseapp.com",
+      databaseURL: "https://restaurant-orders-3a814-default-rtdb.firebaseio.com",
+      projectId: "restaurant-orders-3a814",
+      storageBucket: "restaurant-orders-3a814.firebasestorage.app",
+      messagingSenderId: "294736575381",
+      appId: "1:294736575381:web:6fd94e6d7f0be1169cd49c",
+      measurementId: "G-K5TB0B37QG"
+    };
 
-    function showOrder(o) {
-      document.getElementById('customerName').textContent = o.customerName || '—';
-      document.getElementById('address').textContent = o.address || '—';
-      document.getElementById('phone').textContent = o.phone || '—';
-      document.getElementById('paymentMethod').textContent = o.paymentMethod || '—';
-      document.getElementById('total').textContent = o.total ? (o.total + ' ج.م') : '—';
-      document.getElementById('notes').textContent = o.notes || (o.orderCode ? ('كود:' + o.orderCode) : '—');
+    const app = firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const ordersRef = db.ref('orders');
 
-      // meta
-      const meta = document.getElementById('meta');
-      meta.innerHTML = '';
-      const mitems = [
-        {k:'orderNumber', t:'#'},
-        {k:'orderCode', t:'كود' },
-        {k:'email', t:'إيميل' },
-        {k:'shippingMethod', t:'توصيل' }
-      ];
-      mitems.forEach(it => {
-        if (o[it.k]) {
-          const el = document.createElement('div');
-          el.className = 'pill';
-          el.textContent = it.t + ': ' + o[it.k];
-          meta.appendChild(el);
-        }
-      });
-
-      // شغل صوت
-      const buzz = document.getElementById('buzz');
-      if (buzz) {
-        // حاول تشغيل الصوت، قد تحتاج تفاعل بالمستخدم في بعض المتصفحات
-        try { buzz.currentTime = 0; buzz.play().catch(()=>{}); } catch(e){}
-      }
-    }
-
-    function clearScreen() {
-      document.getElementById('customerName').textContent = '—';
-      document.getElementById('address').textContent = '—';
-      document.getElementById('phone').textContent = '—';
-      document.getElementById('paymentMethod').textContent = '—';
-      document.getElementById('total').textContent = '—';
-      document.getElementById('notes').textContent = '—';
-      document.getElementById('meta').innerHTML = '';
-    }
-
-    // لو الصفحة اتفتحت مع query params، اعرضها فورًا
-    const params = getParams();
-    if (Object.keys(params).length) {
-      showOrder(params);
-    }
-
-    // أزرار
-    document.getElementById('markDone').addEventListener('click', ()=>{
-      // ممكن هنا تبعت حدث ل n8n إن الطلب بدا التحضير (باستخدام fetch إلى webhook)
-      alert('تم وضع العلامة: الطلب بدأ التحضير');
-      document.getElementById('buzz').pause();
+    ordersRef.on('child_added', snapshot => {
+      const order = snapshot.val();
+      addOrderToPage(order);
+      document.getElementById('newOrderSound').play();
     });
 
-    document.getElementById('clear').addEventListener('click', ()=> {
-      clearScreen();
-      document.getElementById('buzz').pause();
-    });
-
-    // لو عايز تحديث تلقائي من ملف JSON على نفس السيرفر (اختياري)
-    // function pollLatest() {
-    //   fetch('/latest-order.json').then(r=>r.json()).then(j=>{
-    //     if (j && j.orderNumber) showOrder(j);
-    //   }).catch(()=>{});
-    // }
-    // setInterval(pollLatest, 5000);
+    function addOrderToPage(order) {
+      const container = document.getElementById('orders');
+      const card = document.createElement('div');
+      card.className = 'order-card';
+      card.innerHTML = `
+        <h3>طلب رقم: ${order.orderNumber}</h3>
+        <p><strong>العميل:</strong> ${order.customerName}</p>
+        <p><strong>العنوان:</strong> ${order.address}</p>
+        <p><strong>المبلغ:</strong> ${order.total} جنيه</p>
+        <p><strong>الدفع:</strong> ${order.paymentMethod}</p>
+        <p><strong>ملاحظات:</strong> ${order.notes || 'لا يوجد'}</p>
+      `;
+      container.appendChild(card);
+    }
   </script>
 </body>
 </html>
